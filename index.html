@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skill Stop Slot Machine</title>
+    <style>
+        body {
+            font-family: 'Helvetica', 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #2c3e50;
+        }
+        #slot-machine {
+            background: #bdc3c7;
+            border-radius: 20px;
+            padding: 20px;
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            grid-template-rows: auto 1fr auto;
+            gap: 15px;
+            width: 600px;
+            box-shadow: inset 0 -5px 15px rgba(0,0,0,0.3), 0 10px 20px rgba(0,0,0,0.4);
+        }
+        #top-panel {
+            grid-column: 1 / 4;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        #medals-display {
+            font-size: 1.8em;
+            font-weight: bold;
+            background: #2c343c;
+            color: #f1c40f;
+            padding: 10px 20px;
+            border-radius: 10px;
+        }
+        #gogo-lamp {
+            background: #34495e;
+            color: #7f8c8d;
+            font-size: 2em;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 50%;
+            width: 80px;
+            height: 80px;
+            transition: all 0.2s;
+            border: 5px solid #2c3e50;
+        }
+        #gogo-lamp.lit {
+            background-color: #f1c40f;
+            color: #e74c3c;
+            box-shadow: 0 0 30px 5px #f1c40f;
+            animation: pulse 0.5s infinite alternate;
+        }
+        @keyframes pulse {
+            to { transform: scale(1.05); }
+        }
+        .reel-container {
+            grid-row: 2;
+            height: 150px;
+            overflow: hidden;
+            background: #ecf0f1;
+            border: 5px solid #34495e;
+            border-radius: 10px;
+            position: relative;
+        }
+        .reel {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+        }
+        .symbol {
+            height: 150px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 5em;
+        }
+        #controls {
+            grid-column: 1 / 4;
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 15px;
+            align-items: center;
+        }
+        .stop-button {
+            height: 60px;
+            font-size: 1.2em;
+            font-weight: bold;
+            color: white;
+            background: #c0392b;
+            border: 3px solid #7b241c;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+        .stop-button:disabled {
+            background: #7f8c8d;
+            border-color: #5d6d7e;
+            cursor: not-allowed;
+        }
+        #start-button-container {
+             grid-column: 1 / 4;
+             display: flex;
+             justify-content: center;
+             margin-top: 10px;
+        }
+        #start-button {
+            padding: 15px 50px;
+            font-size: 1.5em;
+            color: white;
+            background: #27ae60;
+            border: 3px solid #1e8449;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+        #start-button:disabled {
+            background: #7f8c8d;
+            border-color: #5d6d7e;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <div id="slot-machine">
+        <div id="top-panel">
+            <div id="medals-display">Medals: 100</div>
+            <div id="gogo-lamp">GOGO!</div>
+        </div>
+        <div class="reel-container"><div class="reel" id="reel1"></div></div>
+        <div class="reel-container"><div class="reel" id="reel2"></div></div>
+        <div class="reel-container"><div class="reel" id="reel3"></div></div>
+        <div id="controls">
+            <button class="stop-button" id="stop1" disabled>STOP</button>
+            <button class="stop-button" id="stop2" disabled>STOP</button>
+            <button class="stop-button" id="stop3" disabled>STOP</button>
+        </div>
+        <div id="start-button-container">
+            <button id="start-button">START (Cost: 3)</button>
+        </div>
+    </div>
+
+    <script>
+        const reels = [document.getElementById('reel1'), document.getElementById('reel2'), document.getElementById('reel3')];
+        const stopButtons = [document.getElementById('stop1'), document.getElementById('stop2'), document.getElementById('stop3')];
+        const startButton = document.getElementById('start-button');
+        const medalsDisplay = document.getElementById('medals-display');
+        const gogoLamp = document.getElementById('gogo-lamp');
+
+        const SYMBOLS = [
+            { symbol: '🍇', payout: 5 },
+            { symbol: '🔔', payout: 10 },
+            { symbol: '🍒', payout: 15 },
+            { symbol: 'BAR', payout: 25 },
+            { symbol: '７', payout: 77 }
+        ];
+
+        const REEL_STRIP_LENGTH = 50;
+        const SYMBOL_HEIGHT = 150;
+        const SPIN_SPEED = 2500; // pixels per second
+
+        let reelStrips = [[], [], []];
+        let spinning = [false, false, false];
+        let medals = 100;
+        let animationFrameIds = [0, 0, 0];
+        let isBonusMode = false;
+
+        function createReelStrips() {
+            for (let i = 0; i < 3; i++) {
+                // Create a base strip of random symbols
+                for (let j = 0; j < REEL_STRIP_LENGTH; j++) {
+                    reelStrips[i].push(SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)].symbol);
+                }
+                // Ensure at least one '7' exists on each reel for the bonus mode
+                if (!reelStrips[i].includes('７')) {
+                    reelStrips[i][Math.floor(Math.random() * REEL_STRIP_LENGTH)] = '７';
+                }
+            }
+        }
+
+        function populateReels() {
+            reels.forEach((reel, i) => {
+                reel.innerHTML = '';
+                const strip = [...reelStrips[i], ...reelStrips[i]]; // Double the strip for seamless looping
+                strip.forEach(symbol => {
+                    reel.innerHTML += `<div class="symbol">${symbol}</div>`;
+                });
+            });
+        }
+        
+        startButton.addEventListener('click', () => {
+            if (medals < 3 || spinning.some(s => s)) return;
+            startSpin();
+        });
+
+        stopButtons.forEach((button, i) => {
+            button.addEventListener('click', () => {
+                if (spinning[i]) {
+                    stopReel(i);
+                }
+            });
+        });
+
+        function startSpin() {
+            medals -= 3;
+            updateMedalsDisplay();
+            
+            if (isBonusMode) {
+                startButton.textContent = "START (Cost: 3)";
+            } else {
+                gogoLamp.classList.remove('lit');
+            }
+            
+            spinning = [true, true, true];
+            startButton.disabled = true;
+            stopButtons.forEach(b => b.disabled = false);
+
+            reels.forEach((reel, i) => {
+                let currentTop = parseFloat(reel.style.top || '0');
+                let startTime = performance.now();
+                
+                function animate(now) {
+                    if (!spinning[i]) return;
+                    
+                    const elapsed = now - startTime;
+                    let newTop = (currentTop - (elapsed / 1000 * SPIN_SPEED)) % (REEL_STRIP_LENGTH * SYMBOL_HEIGHT);
+                    reel.style.top = `${newTop}px`;
+                    
+                    animationFrameIds[i] = requestAnimationFrame(animate);
+                }
+                animationFrameIds[i] = requestAnimationFrame(animate);
+            });
+        }
+        
+        function stopReel(index) {
+            spinning[index] = false;
+            cancelAnimationFrame(animationFrameIds[index]);
+            stopButtons[index].disabled = true;
+            
+            let finalTop;
+            if (isBonusMode) {
+                const sevenIndex = reelStrips[index].indexOf('７');
+                finalTop = -(sevenIndex * SYMBOL_HEIGHT);
+            } else {
+                let currentTop = parseFloat(reels[index].style.top || '0');
+                let nearestSymbolIndex = Math.round(-currentTop / SYMBOL_HEIGHT) % REEL_STRIP_LENGTH;
+                finalTop = -(nearestSymbolIndex * SYMBOL_HEIGHT);
+            }
+
+            reels[index].style.transition = 'top 0.5s cubic-bezier(0.25, 1, 0.5, 1)';
+            reels[index].style.top = `${finalTop}px`;
+            
+            if (spinning.every(s => !s)) {
+                setTimeout(checkWin, 600); // Wait for animation to finish
+            }
+        }
+        
+        function checkWin() {
+            const results = reels.map((reel, i) => {
+                const finalTop = parseFloat(reel.style.top);
+                const symbolIndex = (Math.round(-finalTop / SYMBOL_HEIGHT) + REEL_STRIP_LENGTH) % REEL_STRIP_LENGTH;
+                return reelStrips[i][symbolIndex];
+            });
+
+            const isWin = results[0] === results[1] && results[1] === results[2];
+
+            if (isWin) {
+                if (isBonusMode && results[0] === '７') {
+                    medals += 100; // Special bonus payout
+                    isBonusMode = false; // End bonus mode
+                    gogoLamp.classList.remove('lit'); // Turn off lamp after bonus
+                } else if (!isBonusMode) {
+                    const winningSymbol = SYMBOLS.find(s => s.symbol === results[0]);
+                    medals += winningSymbol.payout;
+                    gogoLamp.classList.add('lit'); // Light the lamp to signal next spin is a bonus
+                    isBonusMode = true; // Activate bonus for the next spin
+                    startButton.textContent = "BONUS SPIN!";
+                }
+            }
+            
+            reels.forEach(r => r.style.transition = 'none');
+            if (medals >= 3) {
+                startButton.disabled = false;
+            }
+            updateMedalsDisplay();
+        }
+
+        function updateMedalsDisplay() {
+            medalsDisplay.textContent = `Medals: ${medals}`;
+            startButton.disabled = medals < 3 && !isBonusMode;
+        }
+
+        // --- Initialization ---
+        createReelStrips();
+        populateReels();
+        updateMedalsDisplay();
+    </script>
+</body>
+</html>
